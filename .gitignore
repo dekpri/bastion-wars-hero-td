@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.android/
+.gradle/
+.gemini/
+.bashrc
+.bash_logout
+.profile
+.cache/
+.config/
+.local/
+.npm/
