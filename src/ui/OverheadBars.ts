@@ -117,7 +117,7 @@ export class OverheadBars {
           h.hp / h.maxHp,
           h.shield / h.maxHp,
           owner.isHuman ? `HERO (${Math.ceil(h.hp)})` : owner.name.split(' ')[0] ?? 'BOT',
-          owner.isHuman ? '#2dd4bf' : owner.faction.cssColor,
+          owner.isHuman ? '#5ca653' : owner.faction.cssColor,
           'hero'
         );
       }
@@ -135,7 +135,7 @@ export class OverheadBars {
           e.hp / e.maxHp,
           0,
           e.isBoss ? 'BOSS' : e.isSent ? 'RIFT' : '',
-          e.isBoss ? '#facc15' : e.isSent ? '#d946ef' : '#ef4444',
+          e.isBoss ? '#e5b94c' : e.isSent ? '#a8557a' : '#c94638',
           e.isBoss ? 'boss' : 'enemy'
         );
       }

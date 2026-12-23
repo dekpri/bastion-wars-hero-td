@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { GraphicsPreset } from '../core/types';
 import { LightingRig } from '../world/LightingRig';
+import { createDaylightSkyMaterial } from '../world/shaders';
 
 export class SceneManager {
   public readonly canvas: HTMLCanvasElement;
@@ -29,33 +30,43 @@ export class SceneManager {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x090d16);
-    this.scene.fog = new THREE.FogExp2(0x0b101d, 0.0036);
+    // Bright sunlit daytime sky & soft warm horizon atmosphere (never black!)
+    this.scene.background = new THREE.Color(0x9ecae8);
+    this.scene.fog = new THREE.Fog(0xdce3d5, 190, 440);
+
+    // Procedural blue-to-warm-cream sky dome
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(420, 32, 20),
+      createDaylightSkyMaterial()
+    );
+    skyDome.frustumCulled = false;
+    this.scene.add(skyDome);
 
     this.camera = new THREE.PerspectiveCamera(
       46,
       window.innerWidth / window.innerHeight,
       0.5,
-      520
+      620
     );
-    this.camera.position.set(0, 48, -16);
+    this.camera.position.set(0, 52, -16);
     this.camera.lookAt(0, 0, -68);
 
     this.lighting = new LightingRig(this.scene);
 
-    // EffectComposer pipeline: RenderPass -> UnrealBloomPass -> OutputPass
+    // Restrained daytime bloom: high threshold (>= 0.96) & low strength (0.16)
+    // so matte grass, stone, timber, and roofs stay crisp while only fire & spells gently shimmer
     this.composer = new EffectComposer(this.renderer);
     const renderPass = new RenderPass(this.scene, this.camera);
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.42, // subtle bloom strength for runes, rifts, cores, spells
-      0.45,
-      0.78
+      0.16,
+      0.32,
+      0.96
     );
     const outputPass = new OutputPass();
 

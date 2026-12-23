@@ -29,8 +29,8 @@ export interface CoreVisualHandle {
 }
 
 /**
- * Constructs a smooth 3D extruded ribbon mesh following a polyline in the XZ plane.
- * U maps [0..1] across road width (brass curbs on left/right), V tiles along path length.
+ * Constructs a smooth 3D extruded ribbon mesh following the serpentine winding polyline.
+ * U maps [0..1] across road width (weathered stone curbs on left/right), V tiles along length.
  */
 function buildCurvedRoadGeometry(
   points: Vec2[],
@@ -55,9 +55,8 @@ function buildCurvedRoadGeometry(
       const prev = points[i - 1]!;
       accumDist += Math.hypot(p.x - prev.x, p.z - prev.z);
     }
-    vCoords.push(accumDist / 9.0);
+    vCoords.push(accumDist / 8.5);
 
-    // Smooth miter normal from adjacent segments
     const prev = points[Math.max(0, i - 1)]!;
     const next = points[Math.min(n - 1, i + 1)]!;
     let tx = next.x - prev.x;
@@ -66,7 +65,6 @@ function buildCurvedRoadGeometry(
     tx /= len;
     tz /= len;
 
-    // Perpendicular in XZ plane
     const nx = -tz;
     const nz = tx;
 
@@ -74,7 +72,6 @@ function buildCurvedRoadGeometry(
     rightPts.push({ x: p.x - nx * halfW, z: p.z - nz * halfW });
   }
 
-  // Top surface vertices (2 per waypoint)
   for (let i = 0; i < n; i++) {
     const L = leftPts[i]!;
     const R = rightPts[i]!;
@@ -92,26 +89,21 @@ function buildCurvedRoadGeometry(
     indices.push(a, c, b, b, c, d);
   }
 
-  // Raised side skirt curbs so the winding path stands crisply above the buildable stone turf
   const sideBase = n * 2;
   const yBot = yTop - thickness;
   for (let i = 0; i < n; i++) {
     const L = leftPts[i]!;
     const R = rightPts[i]!;
     const v = vCoords[i]!;
-    // Left skirt
     positions.push(L.x, yTop, L.z, L.x, yBot, L.z);
     uvs.push(0.02, v, 0.02, v);
-    // Right skirt
     positions.push(R.x, yTop, R.z, R.x, yBot, R.z);
     uvs.push(0.98, v, 0.98, v);
   }
   for (let i = 0; i < n - 1; i++) {
     const o0 = sideBase + i * 4;
     const o1 = sideBase + (i + 1) * 4;
-    // Left outer face
     indices.push(o0, o0 + 1, o1, o1, o0 + 1, o1 + 1);
-    // Right outer face
     indices.push(o0 + 2, o1 + 2, o0 + 3, o0 + 3, o1 + 2, o1 + 3);
   }
 
@@ -124,9 +116,49 @@ function buildCurvedRoadGeometry(
 }
 
 /**
- * Builds a wide trapezoidal stone deck geometry in lane-local space (local +Z = outward r).
+ * Builds a flat grassy top meadow geometry for a trapezoidal highland lane wedge.
  */
-function buildTrapezoidDeckGeometry(
+function buildTrapezoidTopGeometry(
+  rInner: number,
+  rOuter: number,
+  halfWInner: number,
+  halfWOuter: number
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  // Clockwise in XY so normal points -Z, which maps to +Y (straight up!) after rotateX(+PI/2)
+  shape.moveTo(-halfWInner, rInner);
+  shape.lineTo(-halfWOuter, rOuter);
+  shape.lineTo(halfWOuter, rOuter);
+  shape.lineTo(halfWInner, rInner);
+  shape.closePath();
+
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(Math.PI / 2);
+  // Ensure winding faces +Y cleanly
+  const idx = geo.index;
+  if (idx) {
+    for (let i = 0; i < idx.count; i += 3) {
+      const b = idx.getX(i + 1);
+      const c = idx.getX(i + 2);
+      idx.setX(i + 1, c);
+      idx.setX(i + 2, b);
+    }
+    idx.needsUpdate = true;
+  }
+  const pos = geo.attributes.position!;
+  const uv = geo.attributes.uv!;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, pos.getX(i) * 0.055, pos.getZ(i) * 0.055);
+  }
+  uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds a weathered stone/cliff retaining foundation underneath the grassy terrace.
+ */
+function buildTrapezoidCliffGeometry(
   rInner: number,
   rOuter: number,
   halfWInner: number,
@@ -144,19 +176,25 @@ function buildTrapezoidDeckGeometry(
     depth: height,
     bevelEnabled: false,
   });
-  // Shape is in XY plane -> rotate so shape Y becomes +Z and extrude depth goes down along -Y
   extrude.rotateX(Math.PI / 2);
-  // Tile UVs nicely for stone masonry
   const pos = extrude.attributes.position!;
   const uv = extrude.attributes.uv!;
   for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, pos.getX(i) * 0.035, pos.getZ(i) * 0.035);
+    uv.setXY(i, pos.getX(i) * 0.04, pos.getZ(i) * 0.04 + pos.getY(i) * 0.08);
   }
   uv.needsUpdate = true;
   extrude.computeVertexNormals();
   return extrude;
 }
 
+/**
+ * Sunlit Medieval Highland Citadel WorldBuilder (Warcraft III / Torchlight style):
+ * - Lush mossy grassy highland meadows & rolling hills
+ * - Curved packed-dirt & cobblestone S-curve TD roads
+ * - Central Medieval Bell/Clock Spire + sunlit stone courtyard fountain
+ * - Wooden & stone fantasy summoning archways + fortress gatehouses
+ * - Instanced low-poly pine & oak trees, boulders, bushes, wooden fences, and warm braziers
+ */
 export class WorldBuilder {
   public readonly root = new THREE.Group();
   public readonly textures: ProceduralTextureSet;
@@ -165,20 +203,17 @@ export class WorldBuilder {
 
   private readonly riftMaterials: THREE.ShaderMaterial[] = [];
   private readonly spawnMaterials: THREE.ShaderMaterial[] = [];
-  private readonly obeliskRingGroup = new THREE.Group();
-  private obeliskCrystal!: THREE.Mesh;
-  private torchFlamesMesh!: THREE.InstancedMesh;
-  private torchPositions: THREE.Vector3[] = [];
+  private readonly clockHands: THREE.Mesh[] = [];
+  private brazierFlamesMesh!: THREE.InstancedMesh;
+  private brazierPositions: THREE.Vector3[] = [];
   private readonly dummy = new THREE.Object3D();
 
   constructor(scene: THREE.Scene) {
     this.textures = createProceduralTextures();
-    // Ensure road texture wraps cleanly along arbitrary curved path lengths
     this.textures.roadAlbedo.repeat.set(1, 1);
     this.textures.roadBump.repeat.set(1, 1);
-    this.textures.stoneAlbedo.repeat.set(1, 1);
-    this.textures.stoneBump.repeat.set(1, 1);
-    this.textures.stoneRoughness.repeat.set(1, 1);
+    this.textures.meadowAlbedo.repeat.set(1, 1);
+    this.textures.meadowBump.repeat.set(1, 1);
 
     // Invisible mathematical raycast ground plane at y = 0
     this.groundPlane = new THREE.Mesh(
@@ -189,139 +224,267 @@ export class WorldBuilder {
     this.groundPlane.name = 'ground_raycast';
     this.root.add(this.groundPlane);
 
-    this.buildSkyAndAbyss();
-    this.buildCentralObelisk();
+    this.buildHighlandValley();
+    this.buildCentralMedievalSpire();
     this.buildAllEightLanes();
-    this.buildInstancedCitadelDecor();
+    this.buildOrganicInstancedProps();
 
     scene.add(this.root);
   }
 
-  private buildSkyAndAbyss(): void {
-    const abyssMat = new THREE.MeshStandardMaterial({
-      color: 0x080b13,
-      map: this.textures.basaltAlbedo,
-      roughness: 0.95,
-      metalness: 0.1,
-    });
-    const abyssFloor = new THREE.Mesh(new THREE.CircleGeometry(250, 48), abyssMat);
-    abyssFloor.rotation.x = -Math.PI / 2;
-    abyssFloor.position.y = -12;
-    this.root.add(abyssFloor);
+  private buildHighlandValley(): void {
+    // Lush sunlit grassy highland valley beneath and around the terraced citadel (NO black void!)
+    const valleyTex = this.textures.meadowAlbedo.clone();
+    valleyTex.repeat.set(22, 22);
+    valleyTex.needsUpdate = true;
 
-    const abyssRing = new THREE.Mesh(
-      new THREE.RingGeometry(24, 150, 64),
-      new THREE.MeshBasicMaterial({
-        color: 0x162238,
-        transparent: true,
-        opacity: 0.4,
-        side: THREE.DoubleSide,
-      })
-    );
-    abyssRing.rotation.x = -Math.PI / 2;
-    abyssRing.position.y = -4.5;
-    this.root.add(abyssRing);
+    const valleyMat = new THREE.MeshStandardMaterial({
+      color: 0x8fb866,
+      map: valleyTex,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    const valleyFloor = new THREE.Mesh(new THREE.CircleGeometry(390, 64), valleyMat);
+    valleyFloor.rotation.x = -Math.PI / 2;
+    valleyFloor.position.y = -4.2;
+    valleyFloor.receiveShadow = true;
+    this.root.add(valleyFloor);
+
+    // Gentle sunlit distant rolling hills framing the horizon
+    const hillMat = new THREE.MeshStandardMaterial({
+      color: 0x678f46,
+      roughness: 0.95,
+      metalness: 0.0,
+    });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.15;
+      const dist = 215 + (i % 3) * 32;
+      const hill = new THREE.Mesh(
+        new THREE.ConeGeometry(42 + (i % 4) * 14, 24 + (i % 3) * 12, 7),
+        hillMat
+      );
+      hill.position.set(Math.cos(a) * dist, 5, Math.sin(a) * dist);
+      hill.rotation.y = a;
+      hill.receiveShadow = true;
+      this.root.add(hill);
+    }
   }
 
-  private buildCentralObelisk(): void {
-    const basaltMat = new THREE.MeshStandardMaterial({
-      map: this.textures.basaltAlbedo,
-      bumpMap: this.textures.basaltBump,
-      bumpScale: 0.25,
-      roughness: 0.72,
-      metalness: 0.22,
+  private buildCentralMedievalSpire(): void {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xd8d0c0,
+      map: this.textures.stoneAlbedo,
+      bumpMap: this.textures.stoneBump,
+      bumpScale: 0.18,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const cliffMat = new THREE.MeshStandardMaterial({
+      color: 0xb6ab99,
+      map: this.textures.cliffAlbedo,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.textures.timberAlbedo,
+      roughness: 0.86,
+      metalness: 0.04,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      map: this.textures.roofTerracottaAlbedo,
+      roughness: 0.84,
+      metalness: 0.05,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.textures.brassAlbedo,
       roughnessMap: this.textures.brassRoughness,
-      roughness: 0.35,
-      metalness: 0.85,
+      roughness: 0.42,
+      metalness: 0.68,
+    });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x5ca6cb,
+      roughness: 0.25,
+      metalness: 0.08,
     });
 
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(24, 27, 3.2, 8), basaltMat);
-    plaza.position.y = -1.4;
+    // Sunlit terraced limestone courtyard plaza
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(24.5, 26.5, 4.4, 8), cliffMat);
+    plaza.position.y = -2.1;
     plaza.rotation.y = Math.PI / 8;
     plaza.receiveShadow = true;
     plaza.castShadow = true;
     this.root.add(plaza);
 
-    const plazaTrim = new THREE.Mesh(new THREE.TorusGeometry(24.1, 0.45, 10, 48), brassMat);
-    plazaTrim.rotation.x = Math.PI / 2;
-    plazaTrim.position.y = 0.22;
-    this.root.add(plazaTrim);
+    // Carved flagstone courtyard surface
+    const courtyard = new THREE.Mesh(new THREE.CylinderGeometry(24.2, 24.2, 0.24, 16), stoneMat);
+    courtyard.position.y = 0.05;
+    courtyard.receiveShadow = true;
+    this.root.add(courtyard);
 
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 11.5, 5.5, 8), basaltMat);
-    pedestal.position.y = 2.75;
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
-    this.root.add(pedestal);
+    // Low warm stone courtyard parapet ring
+    const curb = new THREE.Mesh(new THREE.TorusGeometry(23.8, 0.48, 8, 32), stoneMat);
+    curb.rotation.x = Math.PI / 2;
+    curb.position.y = 0.35;
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    this.root.add(curb);
 
-    const spire = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 5.8, 28, 8), basaltMat);
-    spire.position.y = 18;
-    spire.castShadow = true;
-    spire.receiveShadow = true;
-    this.root.add(spire);
+    // Gentle sunlit stone fountain encircling the central Bell Tower
+    const fountainBasin = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.8, 1.35, 12), stoneMat);
+    fountainBasin.position.y = 0.72;
+    fountainBasin.receiveShadow = true;
+    fountainBasin.castShadow = true;
+    this.root.add(fountainBasin);
 
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.65, 24, 0.9), brassMat);
-      rib.position.set(Math.cos(a) * 4.3, 15, Math.sin(a) * 4.3);
-      rib.rotation.y = -a;
-      this.root.add(rib);
+    const fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(11.3, 11.3, 0.25, 16), waterMat);
+    fountainWater.position.y = 1.32;
+    fountainWater.receiveShadow = true;
+    this.root.add(fountainWater);
+
+    // Medieval Clock & Bell Tower Base
+    const towerBase = new THREE.Mesh(new THREE.BoxGeometry(10.2, 10, 10.2), stoneMat);
+    towerBase.position.y = 5.2;
+    towerBase.castShadow = true;
+    towerBase.receiveShadow = true;
+    this.root.add(towerBase);
+
+    // Corner oak timber buttresses
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const buttress = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.2, 1.4), timberMat);
+        buttress.position.set(sx * 5.0, 5.6, sz * 5.0);
+        buttress.castShadow = true;
+        this.root.add(buttress);
+      }
     }
 
-    const obeliskCrystalMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
-      metalness: 0.3,
-    });
-    this.obeliskCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.4, 0), obeliskCrystalMat);
-    this.obeliskCrystal.position.y = 35.5;
-    this.obeliskCrystal.scale.set(0.85, 1.6, 0.85);
-    this.root.add(this.obeliskCrystal);
+    // Upper Stone Belfry & Clock Chamber
+    const upperTower = new THREE.Mesh(new THREE.BoxGeometry(8.2, 11.5, 8.2), stoneMat);
+    upperTower.position.y = 15.6;
+    upperTower.castShadow = true;
+    upperTower.receiveShadow = true;
+    this.root.add(upperTower);
 
-    this.obeliskRingGroup.position.y = 33.5;
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.4,
-      roughness: 0.25,
-      metalness: 0.8,
+    // 4 Antique Parchment Clock Faces + Bronze Hands
+    const clockFaceMat = new THREE.MeshStandardMaterial({
+      color: 0xeee1c4,
+      roughness: 0.78,
+      metalness: 0.05,
     });
-    const r1 = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.22, 8, 48), ringMat);
-    r1.rotation.x = Math.PI / 3;
-    const r2 = new THREE.Mesh(new THREE.TorusGeometry(8.4, 0.18, 8, 48), ringMat);
-    r2.rotation.y = Math.PI / 4;
-    r2.rotation.x = -Math.PI / 3;
-    this.obeliskRingGroup.add(r1, r2);
-    this.root.add(this.obeliskRingGroup);
+    const handMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2a1a,
+      roughness: 0.6,
+      metalness: 0.5,
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const faceGroup = new THREE.Group();
+      faceGroup.position.set(Math.sin(a) * 4.18, 17.5, Math.cos(a) * 4.18);
+      faceGroup.rotation.y = a;
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.2, 8, 24), brassMat);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.0, 24), clockFaceMat);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 0.1), handMat);
+      hand.position.set(0, 0.45, 0.08);
+      this.clockHands.push(hand);
+
+      faceGroup.add(rim, disc, hand);
+      this.root.add(faceGroup);
+    }
+
+    // Open Wooden Bell Pavilion & Hanging Antique Bronze Bell
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.8, 0.95), timberMat);
+        post.position.set(sx * 3.1, 24.1, sz * 3.1);
+        post.castShadow = true;
+        this.root.add(post);
+      }
+    }
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.85, 2.4, 12), brassMat);
+    bell.position.y = 24.4;
+    bell.castShadow = true;
+    this.root.add(bell);
+
+    // Warm Terracotta Medieval Spire Roof + Antique Bronze Weathervane Finial
+    const spireRoof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 12.5, 4), roofMat);
+    spireRoof.position.y = 33.2;
+    spireRoof.rotation.y = Math.PI / 4;
+    spireRoof.castShadow = true;
+    spireRoof.receiveShadow = true;
+    this.root.add(spireRoof);
+
+    const finialPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 4.5, 8), brassMat);
+    finialPole.position.y = 41.0;
+    const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), brassMat);
+    finialOrb.position.y = 42.2;
+    this.root.add(finialPole, finialOrb);
+
+    // Royal Cloth Tapestries hanging down the 4 faces of the Bell Tower
+    const royalClothMat = new THREE.MeshStandardMaterial({
+      color: 0x9b2c2c,
+      roughness: 0.9,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const drape = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 6.2), royalClothMat);
+      drape.position.set(Math.sin(a) * 5.2, 6.8, Math.cos(a) * 5.2);
+      drape.rotation.y = a;
+      this.root.add(drape);
+    }
   }
 
   private buildAllEightLanes(): void {
+    const meadowMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.textures.meadowAlbedo,
+      bumpMap: this.textures.meadowBump,
+      bumpScale: 0.12,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    const cliffMat = new THREE.MeshStandardMaterial({
+      color: 0xbcb09c,
+      map: this.textures.cliffAlbedo,
+      bumpMap: this.textures.cliffBump,
+      bumpScale: 0.24,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0x9aa8bf,
+      color: 0xd4ccbc,
       map: this.textures.stoneAlbedo,
       bumpMap: this.textures.stoneBump,
-      bumpScale: 0.22,
+      bumpScale: 0.2,
       roughnessMap: this.textures.stoneRoughness,
-      roughness: 0.84,
-      metalness: 0.12,
+      roughness: 0.88,
+      metalness: 0.05,
     });
     const roadMat = new THREE.MeshStandardMaterial({
-      color: 0xcbd5e1,
+      color: 0xf4ead8,
       map: this.textures.roadAlbedo,
       bumpMap: this.textures.roadBump,
-      bumpScale: 0.18,
-      roughness: 0.7,
-      metalness: 0.22,
+      bumpScale: 0.16,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.textures.timberAlbedo,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const slateRoofMat = new THREE.MeshStandardMaterial({
+      map: this.textures.roofSlateAlbedo,
+      roughness: 0.84,
+      metalness: 0.06,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.textures.brassAlbedo,
       roughnessMap: this.textures.brassRoughness,
-      roughness: 0.35,
-      metalness: 0.85,
+      roughness: 0.42,
+      metalness: 0.65,
     });
     const rallyMat = new THREE.MeshBasicMaterial({
       map: this.textures.rallyDecal,
@@ -334,12 +497,18 @@ export class WorldBuilder {
       depthWrite: false,
     });
 
-    const deckGeo = buildTrapezoidDeckGeometry(
+    const meadowTopGeo = buildTrapezoidTopGeometry(
       CITADEL_GEO.innerPlazaRadius - 2,
       CITADEL_GEO.outerRimRadius,
       getLaneHalfWidth(CITADEL_GEO.innerPlazaRadius),
-      getLaneHalfWidth(CITADEL_GEO.outerRimRadius),
-      3.0
+      getLaneHalfWidth(CITADEL_GEO.outerRimRadius)
+    );
+    const cliffFoundationGeo = buildTrapezoidCliffGeometry(
+      CITADEL_GEO.innerPlazaRadius - 2,
+      CITADEL_GEO.outerRimRadius,
+      getLaneHalfWidth(CITADEL_GEO.innerPlazaRadius) + 0.4,
+      getLaneHalfWidth(CITADEL_GEO.outerRimRadius) + 0.4,
+      4.3
     );
 
     for (let lane = 0; lane < LANE_COUNT; lane++) {
@@ -349,88 +518,85 @@ export class WorldBuilder {
       laneGroup.rotation.y = Math.PI / 2 - angle;
       this.root.add(laneGroup);
 
-      // 1. Wide Trapezoidal Stone Fortress Deck (buildable turf everywhere off-road!)
-      const deck = new THREE.Mesh(deckGeo, stoneMat);
-      deck.position.y = 0;
-      deck.receiveShadow = true;
-      deck.castShadow = true;
-      laneGroup.add(deck);
+      // 1. Stone Cliff Foundation + Sunlit Mossy Meadow Top Deck (buildable grass turf!)
+      const cliffFoundation = new THREE.Mesh(cliffFoundationGeo, cliffMat);
+      cliffFoundation.position.y = -0.06;
+      cliffFoundation.receiveShadow = true;
+      cliffFoundation.castShadow = true;
+      laneGroup.add(cliffFoundation);
 
-      // 2. Smooth Curved Serpentine 3D Stone Road Ribbon with Raised Golden Curbs
+      const meadowTop = new THREE.Mesh(meadowTopGeo, meadowMat);
+      meadowTop.position.y = 0.01;
+      meadowTop.receiveShadow = true;
+      laneGroup.add(meadowTop);
+
+      // 2. Smooth Curved Serpentine Packed-Dirt & Cobblestone Road Ribbon
       const waypoints = buildLaneWaypoints(lane);
       const roadGeo = buildCurvedRoadGeometry(
         waypoints,
         CITADEL_GEO.roadWidth,
-        0.24,
-        0.24
+        0.2,
+        0.2
       );
       const roadMesh = new THREE.Mesh(roadGeo, roadMat);
       roadMesh.receiveShadow = true;
       this.root.add(roadMesh);
 
-      // 3. Faction-colored inlay glow strips along the flared outer edges of the trapezoidal wedge
-      const factionGlowMat = new THREE.MeshStandardMaterial({
-        color: theme.primaryHex,
-        emissive: theme.primaryHex,
-        emissiveIntensity: 0.9,
-        roughness: 0.3,
-        metalness: 0.5,
-      });
-      const rStart = CITADEL_GEO.innerPlazaRadius + 4;
+      // 3. Low Wooden Rail Fence along trapezoidal lane borders (replaces glowing cyan strips!)
+      const rStart = CITADEL_GEO.innerPlazaRadius + 6;
       const rEnd = CITADEL_GEO.outerRimRadius - 4;
       const wStart = getLaneHalfWidth(rStart) - 0.85;
       const wEnd = getLaneHalfWidth(rEnd) - 0.85;
       const edgeLen = Math.hypot(rEnd - rStart, wEnd - wStart);
       const edgeTilt = Math.atan2(wEnd - wStart, rEnd - rStart);
       for (const side of [-1, 1]) {
-        const stripe = new THREE.Mesh(
-          new THREE.BoxGeometry(0.36, 0.16, edgeLen),
-          factionGlowMat
-        );
-        stripe.position.set(side * (wStart + wEnd) * 0.5, 0.12, (rStart + rEnd) * 0.5);
-        stripe.rotation.y = side * edgeTilt;
-        laneGroup.add(stripe);
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, edgeLen), timberMat);
+        topRail.position.set(side * (wStart + wEnd) * 0.5, 1.15, (rStart + rEnd) * 0.5);
+        topRail.rotation.y = side * edgeTilt;
+        topRail.castShadow = true;
+
+        const lowRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, edgeLen), timberMat);
+        lowRail.position.set(side * (wStart + wEnd) * 0.5, 0.58, (rStart + rEnd) * 0.5);
+        lowRail.rotation.y = side * edgeTilt;
+        laneGroup.add(topRail, lowRail);
       }
 
       // 4. Painted Minion Rally Zone
       const rallyPt = buildRallyPoint(lane);
-      const rallyPlane = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 8.5), rallyMat);
+      const rallyPlane = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2), rallyMat);
       rallyPlane.rotation.x = -Math.PI / 2;
       rallyPlane.rotation.z = -(Math.PI / 2 - angle);
-      rallyPlane.position.set(rallyPt.x, 0.27, rallyPt.z);
+      rallyPlane.position.set(rallyPt.x, 0.23, rallyPt.z);
       this.root.add(rallyPlane);
 
-      // 5. Hero Regen Sanctuary Pad (placed cleanly beside Core off the road)
+      // 5. Carved Limestone Hero Regen Sanctuary Pad
       const regenPt = buildRegenPadPoint(lane);
       const regenPlane = new THREE.Mesh(
         new THREE.PlaneGeometry(CITADEL_GEO.regenPadSize * 2, CITADEL_GEO.regenPadSize * 2),
         regenMat
       );
       regenPlane.rotation.x = -Math.PI / 2;
-      regenPlane.position.set(regenPt.x, 0.08, regenPt.z);
+      regenPlane.position.set(regenPt.x, 0.06, regenPt.z);
       this.root.add(regenPlane);
 
-      // 6. Bastion Core Crystal + Pedestal
+      // 6. Bastion Core Limestone Shrine + Faceted Royal Hearthstone Gem
       const corePt = buildCorePoint(lane);
-      const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.3, 1.4, 8), stoneMat);
-      corePedestal.position.set(corePt.x, 0.7, corePt.z);
+      const corePedestal = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, 1.5, 8), stoneMat);
+      corePedestal.position.set(corePt.x, 0.75, corePt.z);
       corePedestal.castShadow = true;
       corePedestal.receiveShadow = true;
       this.root.add(corePedestal);
 
       const coreMat = createCoreCrystalMaterial(theme.primaryHex);
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.3, 0), coreMat);
-      crystal.scale.set(0.85, 1.55, 0.85);
-      crystal.position.set(corePt.x, 4.8, corePt.z);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), coreMat);
+      crystal.scale.set(0.85, 1.5, 0.85);
+      crystal.position.set(corePt.x, 4.7, corePt.z);
       crystal.castShadow = true;
       this.root.add(crystal);
 
-      const coreRing = new THREE.Mesh(
-        new THREE.TorusGeometry(3.2, 0.16, 8, 32),
-        brassMat
-      );
+      const coreRing = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.18, 8, 24), brassMat);
       coreRing.rotation.x = Math.PI / 2;
-      coreRing.position.set(corePt.x, 2.2, corePt.z);
+      coreRing.position.set(corePt.x, 1.65, corePt.z);
       this.root.add(coreRing);
 
       this.coreHandles.push({
@@ -438,102 +604,143 @@ export class WorldBuilder {
         crystal,
         mat: coreMat,
         ring: coreRing,
-        baseY: 4.8,
+        baseY: 4.7,
       });
 
-      // 7. Outer Wave Spawn Portal Archway + Swirling Fire Shader
+      // 7. Outer Wave Spawn Medieval Fortress Gatehouse (Stone + Slate Roof + Smoky Portal)
       const spawnMat = createWaveSpawnPortalMaterial();
       this.spawnMaterials.push(spawnMat);
-      const spawnArchGroup = new THREE.Group();
-      spawnArchGroup.position.set(0, 0, CITADEL_GEO.spawnRadius + 1.5);
-      const pillarGeo = new THREE.BoxGeometry(2.2, 9.5, 2.4);
-      const leftPillar = new THREE.Mesh(pillarGeo, stoneMat);
-      leftPillar.position.set(-4.8, 4.75, 0);
-      leftPillar.castShadow = true;
-      const rightPillar = new THREE.Mesh(pillarGeo, stoneMat);
-      rightPillar.position.set(4.8, 4.75, 0);
-      rightPillar.castShadow = true;
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.0, 2.8), stoneMat);
-      lintel.position.set(0, 9.8, 0);
-      lintel.castShadow = true;
-      const portalDisc = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 8.2), spawnMat);
-      portalDisc.position.set(0, 4.4, -0.2);
-      spawnArchGroup.add(leftPillar, rightPillar, lintel, portalDisc);
-      laneGroup.add(spawnArchGroup);
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(0, 0, CITADEL_GEO.spawnRadius + 1.5);
 
-      // 8. Swirling Purple Rival Send Rift beside the outer switchback
+      const towerGeo = new THREE.BoxGeometry(3.2, 10.2, 3.4);
+      const leftTower = new THREE.Mesh(towerGeo, stoneMat);
+      leftTower.position.set(-5.4, 5.1, 0);
+      leftTower.castShadow = true;
+      leftTower.receiveShadow = true;
+      const rightTower = new THREE.Mesh(towerGeo, stoneMat);
+      rightTower.position.set(5.4, 5.1, 0);
+      rightTower.castShadow = true;
+      rightTower.receiveShadow = true;
+
+      const capGeo = new THREE.ConeGeometry(2.9, 3.8, 4);
+      const leftCap = new THREE.Mesh(capGeo, slateRoofMat);
+      leftCap.position.set(-5.4, 12.1, 0);
+      leftCap.rotation.y = Math.PI / 4;
+      leftCap.castShadow = true;
+      const rightCap = new THREE.Mesh(capGeo, slateRoofMat);
+      rightCap.position.set(5.4, 12.1, 0);
+      rightCap.rotation.y = Math.PI / 4;
+      rightCap.castShadow = true;
+
+      const bridgeLintel = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.4, 3.0), stoneMat);
+      bridgeLintel.position.set(0, 8.6, 0);
+      bridgeLintel.castShadow = true;
+
+      const oakBeam = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.65, 0.7), timberMat);
+      oakBeam.position.set(0, 7.2, -1.2);
+
+      const portalDisc = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 7.4), spawnMat);
+      portalDisc.position.set(0, 3.8, -0.2);
+
+      gateGroup.add(leftTower, rightTower, leftCap, rightCap, bridgeLintel, oakBeam, portalDisc);
+      laneGroup.add(gateGroup);
+
+      // 8. Fantasy Wooden & Stone Rival Summoning Archway (Rival Send Rift)
       const riftPt = buildRiftSpawnPoint(lane);
       const riftMat = createRiftPortalMaterial();
       this.riftMaterials.push(riftMat);
 
       const riftGroup = new THREE.Group();
-      riftGroup.position.set(riftPt.x, 0.35, riftPt.z);
+      riftGroup.position.set(riftPt.x, 0.05, riftPt.z);
       riftGroup.rotation.y = Math.PI / 2 - angle - 0.35;
 
-      const riftRing = new THREE.Mesh(
-        new THREE.TorusGeometry(2.6, 0.25, 10, 28),
-        new THREE.MeshStandardMaterial({
-          color: 0x3b0764,
-          emissive: 0x9333ea,
-          emissiveIntensity: 1.1,
-          roughness: 0.4,
-          metalness: 0.7,
-        })
-      );
-      riftRing.position.y = 2.9;
-      const riftDisc = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 5.1), riftMat);
-      riftDisc.position.y = 2.9;
-      const riftFloorGlow = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), riftMat);
-      riftFloorGlow.rotation.x = -Math.PI / 2;
-      riftFloorGlow.position.y = 0.04;
-      riftGroup.add(riftRing, riftDisc, riftFloorGlow);
+      const archBase = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 2.4), stoneMat);
+      archBase.position.y = 0.27;
+      archBase.receiveShadow = true;
+      const archPostL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.4, 1.0), stoneMat);
+      archPostL.position.set(-2.45, 2.9, 0);
+      archPostL.castShadow = true;
+      const archPostR = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.4, 1.0), stoneMat);
+      archPostR.position.set(2.45, 2.9, 0);
+      archPostR.castShadow = true;
+      const archBeam = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.85, 1.3), timberMat);
+      archBeam.position.set(0, 5.8, 0);
+      archBeam.castShadow = true;
+      const archRoof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 1.8, 4), slateRoofMat);
+      archRoof.position.set(0, 7.0, 0);
+      archRoof.scale.set(1.15, 1, 0.52);
+      archRoof.rotation.y = Math.PI / 4;
+      archRoof.castShadow = true;
+
+      const riftDisc = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.9), riftMat);
+      riftDisc.position.y = 3.0;
+      riftGroup.add(archBase, archPostL, archPostR, archBeam, archRoof, riftDisc);
       this.root.add(riftGroup);
 
-      // 9. Faction Banner Standards flanking the Core
+      // 9. Matte Cloth Faction Banners flanking the Core (NO emissive neon glow!)
       const bannerClothMat = new THREE.MeshStandardMaterial({
         color: theme.primaryHex,
-        emissive: theme.primaryHex,
-        emissiveIntensity: 0.35,
-        roughness: 0.65,
+        roughness: 0.92,
+        metalness: 0.0,
         side: THREE.DoubleSide,
       });
       for (const side of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 8.2, 8), brassMat);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 8.2, 8), timberMat);
         pole.position.set(side * 8.6, 4.1, CITADEL_GEO.coreRadius + 2.5);
         pole.castShadow = true;
-        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 4.4), bannerClothMat);
-        cloth.position.set(side * 8.6, 5.4, CITADEL_GEO.coreRadius + 2.75);
-        laneGroup.add(pole, cloth);
+        const crossArm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 0.18), timberMat);
+        crossArm.position.set(side * 8.6, 7.6, CITADEL_GEO.coreRadius + 2.5);
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 4.2), bannerClothMat);
+        cloth.position.set(side * 8.6, 5.5, CITADEL_GEO.coreRadius + 2.65);
+        laneGroup.add(pole, crossArm, cloth);
       }
     }
   }
 
-  private buildInstancedCitadelDecor(): void {
+  private buildOrganicInstancedProps(): void {
     const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xc2b8a5,
       map: this.textures.stoneAlbedo,
-      roughness: 0.85,
-      metalness: 0.12,
+      roughness: 0.9,
+      metalness: 0.03,
     });
-    const crystalMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 1.55,
-      roughness: 0.2,
-      metalness: 0.3,
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.textures.timberAlbedo,
+      roughness: 0.9,
+      metalness: 0.02,
     });
-    const brassMat = new THREE.MeshStandardMaterial({
-      map: this.textures.brassAlbedo,
-      roughness: 0.35,
-      metalness: 0.82,
+    const pineLeafMat = new THREE.MeshStandardMaterial({
+      color: 0x3b6e35,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    const oakLeafMat = new THREE.MeshStandardMaterial({
+      color: 0x5c8f3b,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    const boulderMat = new THREE.MeshStandardMaterial({
+      color: 0x948d80,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    const ironMat = new THREE.MeshStandardMaterial({
+      color: 0x3b3834,
+      roughness: 0.62,
+      metalness: 0.65,
     });
     const flameMat = new THREE.MeshBasicMaterial({
-      color: 0xffa726,
+      color: 0xff9a3c,
     });
 
-    const battlementMatrices: THREE.Matrix4[] = [];
-    const crystalMatrices: THREE.Matrix4[] = [];
-    const torchPostMatrices: THREE.Matrix4[] = [];
-    this.torchPositions = [];
+    const fencePostMats: THREE.Matrix4[] = [];
+    const trunkMats: THREE.Matrix4[] = [];
+    const pineTopMats: THREE.Matrix4[] = [];
+    const oakCrownMats: THREE.Matrix4[] = [];
+    const boulderMats: THREE.Matrix4[] = [];
+    const brazierMats: THREE.Matrix4[] = [];
+    this.brazierPositions = [];
 
     const m = new THREE.Matrix4();
     const pos = new THREE.Vector3();
@@ -541,81 +748,192 @@ export class WorldBuilder {
     const scale = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
 
+    // 1. Trees & Bushes decorating the Central Clock Spire courtyard
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.2;
+      const r = 16.5 + (i % 2) * 3.5;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      quat.setFromAxisAngle(up, a);
+
+      if (i % 2 === 0) {
+        // Low-poly Oak tree
+        pos.set(x, 1.5, z);
+        scale.set(0.65, 3.0, 0.65);
+        m.compose(pos, quat, scale);
+        trunkMats.push(m.clone());
+
+        pos.set(x, 3.9, z);
+        scale.set(2.3, 2.0, 2.3);
+        m.compose(pos, quat, scale);
+        oakCrownMats.push(m.clone());
+      } else {
+        // Leafy shrub bush
+        pos.set(x, 0.9, z);
+        scale.set(1.5, 1.15, 1.5);
+        m.compose(pos, quat, scale);
+        oakCrownMats.push(m.clone());
+      }
+    }
+
+    // 2. Lane border fence posts, warm fire braziers, outer cliff trees, bushes & mossy boulders
     for (let lane = 0; lane < LANE_COUNT; lane++) {
       const angle = getLaneAngle(lane);
       quat.setFromAxisAngle(up, Math.PI / 2 - angle);
 
-      // Perimeter wall battlements following the flared trapezoidal edges
       for (const side of [-1, 1]) {
-        for (let r = 38; r <= 134; r += 12) {
-          const edgeLat = getLaneHalfWidth(r) - 0.55;
+        for (let r = 36; r <= 136; r += 10) {
+          const edgeLat = getLaneHalfWidth(r) - 0.85;
           const pt = laneLocalToWorld(lane, r, side * edgeLat);
-          pos.set(pt.x, 1.05, pt.z);
-          scale.set(1.2, 2.1 + ((r / 12) % 2) * 0.55, 1.8);
-          m.compose(pos, quat, scale);
-          battlementMatrices.push(m.clone());
 
-          if (r % 24 === 14) {
-            const tpt = laneLocalToWorld(lane, r, side * (edgeLat - 1.25));
-            pos.set(tpt.x, 1.9, tpt.z);
+          // Wooden fence post
+          pos.set(pt.x, 0.8, pt.z);
+          scale.set(0.45, 1.75, 0.45);
+          m.compose(pos, quat, scale);
+          fencePostMats.push(m.clone());
+
+          // Warm medieval iron brazier every 25 units
+          if (r % 20 === 16) {
+            const bpt = laneLocalToWorld(lane, r, side * (edgeLat - 1.35));
+            pos.set(bpt.x, 1.3, bpt.z);
             scale.set(1, 1, 1);
             m.compose(pos, quat, scale);
-            torchPostMatrices.push(m.clone());
-            this.torchPositions.push(new THREE.Vector3(tpt.x, 3.8, tpt.z));
+            brazierMats.push(m.clone());
+            this.brazierPositions.push(new THREE.Vector3(bpt.x, 2.55, bpt.z));
+          }
+
+          // Occasional mossy boulder or bush tucked right beside the outer fence
+          if (r % 30 === 6) {
+            const bpt = laneLocalToWorld(lane, r, side * (edgeLat - 0.9));
+            pos.set(bpt.x, 0.65, bpt.z);
+            scale.set(1.15, 0.85, 1.05);
+            m.compose(pos, quat, scale);
+            boulderMats.push(m.clone());
           }
         }
       }
 
-      // Floating arcane crystals in the chasm between trapezoidal wedges
+      // Lush Pine & Oak forest clusters + boulders in the grassy valleys between radial wedges!
       const midAngle = angle + Math.PI / LANE_COUNT;
-      for (let k = 0; k < 5; k++) {
-        const r = 48 + k * 21;
-        const cx = Math.cos(midAngle) * r;
-        const cz = Math.sin(midAngle) * r;
-        pos.set(cx, -2.5 + (k % 3) * 1.4, cz);
-        quat.setFromAxisAngle(up, midAngle + k * 0.7);
-        const s = 1.6 + (k % 2) * 0.9;
-        scale.set(s * 0.65, s * 2.1, s * 0.65);
-        m.compose(pos, quat, scale);
-        crystalMatrices.push(m.clone());
+      for (let k = 0; k < 10; k++) {
+        const r = 42 + k * 11.5;
+        const spread = ((k % 3) - 1) * 0.065;
+        const a = midAngle + spread;
+        const cx = Math.cos(a) * r;
+        const cz = Math.sin(a) * r;
+        const s = 1.0 + (k % 3) * 0.35;
+        quat.setFromAxisAngle(up, a + k * 0.9);
+
+        if (k % 3 === 0) {
+          // Rounded mossy highland boulder
+          pos.set(cx, -3.2, cz);
+          scale.set(2.8 * s, 1.9 * s, 2.5 * s);
+          m.compose(pos, quat, scale);
+          boulderMats.push(m.clone());
+        } else if (k % 2 === 0) {
+          // Layered low-poly Pine Tree
+          pos.set(cx, -2.0, cz);
+          scale.set(0.65 * s, 4.2 * s, 0.65 * s);
+          m.compose(pos, quat, scale);
+          trunkMats.push(m.clone());
+
+          pos.set(cx, 1.6 * s - 1.2, cz);
+          scale.set(2.9 * s, 4.6 * s, 2.9 * s);
+          m.compose(pos, quat, scale);
+          pineTopMats.push(m.clone());
+
+          pos.set(cx, 4.0 * s - 1.2, cz);
+          scale.set(2.0 * s, 3.6 * s, 2.0 * s);
+          m.compose(pos, quat, scale);
+          pineTopMats.push(m.clone());
+        } else {
+          // Warm low-poly Oak Tree
+          pos.set(cx, -2.1, cz);
+          scale.set(0.75 * s, 4.0 * s, 0.75 * s);
+          m.compose(pos, quat, scale);
+          trunkMats.push(m.clone());
+
+          pos.set(cx, 1.4 * s, cz);
+          scale.set(3.2 * s, 2.7 * s, 3.2 * s);
+          m.compose(pos, quat, scale);
+          oakCrownMats.push(m.clone());
+        }
       }
     }
 
-    const battlementInst = new THREE.InstancedMesh(
+    const fenceInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
-      stoneMat,
-      battlementMatrices.length
+      timberMat,
+      fencePostMats.length
     );
-    battlementInst.castShadow = true;
-    battlementInst.receiveShadow = true;
-    battlementMatrices.forEach((mat, i) => battlementInst.setMatrixAt(i, mat));
-    battlementInst.instanceMatrix.needsUpdate = true;
-    this.root.add(battlementInst);
+    fenceInst.castShadow = true;
+    fenceInst.receiveShadow = true;
+    fencePostMats.forEach((mat, i) => fenceInst.setMatrixAt(i, mat));
+    fenceInst.instanceMatrix.needsUpdate = true;
+    this.root.add(fenceInst);
 
-    const crystalInst = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1, 0),
-      crystalMat,
-      crystalMatrices.length
+    const trunkInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.45, 0.7, 1, 6),
+      timberMat,
+      trunkMats.length
     );
-    crystalMatrices.forEach((mat, i) => crystalInst.setMatrixAt(i, mat));
-    crystalInst.instanceMatrix.needsUpdate = true;
-    this.root.add(crystalInst);
+    trunkInst.castShadow = true;
+    trunkInst.receiveShadow = true;
+    trunkMats.forEach((mat, i) => trunkInst.setMatrixAt(i, mat));
+    trunkInst.instanceMatrix.needsUpdate = true;
+    this.root.add(trunkInst);
 
-    const torchPostInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.18, 0.28, 3.6, 6),
-      brassMat,
-      torchPostMatrices.length
+    const pineInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1, 1.4, 7),
+      pineLeafMat,
+      pineTopMats.length
     );
-    torchPostMatrices.forEach((mat, i) => torchPostInst.setMatrixAt(i, mat));
-    torchPostInst.instanceMatrix.needsUpdate = true;
-    this.root.add(torchPostInst);
+    pineInst.castShadow = true;
+    pineInst.receiveShadow = true;
+    pineTopMats.forEach((mat, i) => pineInst.setMatrixAt(i, mat));
+    pineInst.instanceMatrix.needsUpdate = true;
+    this.root.add(pineInst);
 
-    this.torchFlamesMesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(0.42, 0),
+    const oakInst = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1, 0),
+      oakLeafMat,
+      oakCrownMats.length
+    );
+    oakInst.castShadow = true;
+    oakInst.receiveShadow = true;
+    oakCrownMats.forEach((mat, i) => oakInst.setMatrixAt(i, mat));
+    oakInst.instanceMatrix.needsUpdate = true;
+    this.root.add(oakInst);
+
+    const boulderInst = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1, 0),
+      boulderMat,
+      boulderMats.length
+    );
+    boulderInst.castShadow = true;
+    boulderInst.receiveShadow = true;
+    boulderMats.forEach((mat, i) => boulderInst.setMatrixAt(i, mat));
+    boulderInst.instanceMatrix.needsUpdate = true;
+    this.root.add(boulderInst);
+
+    const brazierInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.55, 0.3, 2.4, 7),
+      ironMat,
+      brazierMats.length
+    );
+    brazierInst.castShadow = true;
+    brazierMats.forEach((mat, i) => brazierInst.setMatrixAt(i, mat));
+    brazierInst.instanceMatrix.needsUpdate = true;
+    this.root.add(brazierInst);
+
+    this.brazierFlamesMesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.36, 0),
       flameMat,
-      this.torchPositions.length
+      this.brazierPositions.length
     );
-    this.root.add(this.torchFlamesMesh);
+    this.root.add(this.brazierFlamesMesh);
+
+    void stoneMat;
   }
 
   public pulseRift(laneIndex: number): void {
@@ -633,10 +951,10 @@ export class WorldBuilder {
   }
 
   public update(time: number, dt: number, coreHpRatios: number[]): void {
-    this.obeliskCrystal.rotation.y = time * 0.7;
-    this.obeliskCrystal.position.y = 35.5 + Math.sin(time * 1.8) * 0.9;
-    this.obeliskRingGroup.rotation.y = -time * 0.45;
-    this.obeliskRingGroup.rotation.z = Math.sin(time * 0.5) * 0.15;
+    // Gentle medieval clock tower hands ticking
+    for (const hand of this.clockHands) {
+      hand.rotation.z = -time * 0.15;
+    }
 
     for (const mat of this.riftMaterials) {
       mat.uniforms.uTime!.value = time;
@@ -657,21 +975,20 @@ export class WorldBuilder {
       if (flash > 0) {
         core.mat.uniforms.uHitFlash!.value = Math.max(0, flash - dt * 3.2);
       }
-      core.crystal.rotation.y = time * (ratio > 0 ? 0.9 : 0.05) + core.laneIndex;
+      core.crystal.rotation.y = time * (ratio > 0 ? 0.55 : 0.02) + core.laneIndex;
       core.crystal.position.y =
-        core.baseY + (ratio > 0 ? Math.sin(time * 2.4 + core.laneIndex) * 0.45 : -1.2);
-      core.ring.rotation.z = time * 0.6;
+        core.baseY + (ratio > 0 ? Math.sin(time * 2.0 + core.laneIndex) * 0.3 : -1.0);
     }
 
-    for (let i = 0; i < this.torchPositions.length; i++) {
-      const p = this.torchPositions[i]!;
-      const flicker = 0.85 + Math.sin(time * 11 + i * 2.1) * 0.18 + Math.cos(time * 17 + i) * 0.1;
-      this.dummy.position.set(p.x, p.y + (flicker - 1) * 0.25, p.z);
-      this.dummy.rotation.set(0, time * 2 + i, 0);
-      this.dummy.scale.set(flicker * 0.85, flicker * 1.4, flicker * 0.85);
+    for (let i = 0; i < this.brazierPositions.length; i++) {
+      const p = this.brazierPositions[i]!;
+      const flicker = 0.85 + Math.sin(time * 10 + i * 2.1) * 0.16 + Math.cos(time * 15 + i) * 0.1;
+      this.dummy.position.set(p.x, p.y + (flicker - 1) * 0.18, p.z);
+      this.dummy.rotation.set(0, time * 1.6 + i, 0);
+      this.dummy.scale.set(flicker * 0.8, flicker * 1.25, flicker * 0.8);
       this.dummy.updateMatrix();
-      this.torchFlamesMesh.setMatrixAt(i, this.dummy.matrix);
+      this.brazierFlamesMesh.setMatrixAt(i, this.dummy.matrix);
     }
-    this.torchFlamesMesh.instanceMatrix.needsUpdate = true;
+    this.brazierFlamesMesh.instanceMatrix.needsUpdate = true;
   }
 }

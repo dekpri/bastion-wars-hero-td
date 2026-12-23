@@ -27,11 +27,11 @@ export class InstancedUnitRenderer {
   private readonly color = new THREE.Color();
 
   constructor(scene: THREE.Scene) {
-    // 1. Enemy torso + head + boss/sent rift crest
+    // 1. Enemy torso + head + boss/sent crest (matte painterly fantasy materials)
     const enemyBodyGeo = new THREE.CapsuleGeometry(0.55, 0.85, 4, 8);
     const enemyBodyMat = new THREE.MeshStandardMaterial({
-      roughness: 0.52,
-      metalness: 0.25,
+      roughness: 0.84,
+      metalness: 0.08,
     });
     this.enemyBodyMesh = new THREE.InstancedMesh(enemyBodyGeo, enemyBodyMat, MAX_ENEMIES);
     this.enemyBodyMesh.castShadow = true;
@@ -42,17 +42,15 @@ export class InstancedUnitRenderer {
 
     const enemyHeadGeo = new THREE.OctahedronGeometry(0.45, 0);
     const enemyHeadMat = new THREE.MeshStandardMaterial({
-      roughness: 0.35,
-      metalness: 0.4,
-      emissive: 0x1e1b2e,
-      emissiveIntensity: 0.35,
+      roughness: 0.78,
+      metalness: 0.12,
     });
     this.enemyHeadMesh = new THREE.InstancedMesh(enemyHeadGeo, enemyHeadMat, MAX_ENEMIES);
     this.enemyHeadMesh.count = 0;
     this.enemyHeadMesh.frustumCulled = false;
     scene.add(this.enemyHeadMesh);
 
-    const crownGeo = new THREE.TorusGeometry(0.65, 0.12, 6, 12);
+    const crownGeo = new THREE.TorusGeometry(0.65, 0.11, 6, 12);
     crownGeo.rotateX(Math.PI / 2);
     const crownMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.enemyCrownMesh = new THREE.InstancedMesh(crownGeo, crownMat, MAX_ENEMIES);
@@ -60,11 +58,11 @@ export class InstancedUnitRenderer {
     this.enemyCrownMesh.frustumCulled = false;
     scene.add(this.enemyCrownMesh);
 
-    // 2. Minion Squads + Mercenary Captains
+    // 2. Minion Squads + Mercenary Captains (matte tunics + forged iron/bronze shields)
     const minionBodyGeo = new THREE.CylinderGeometry(0.42, 0.58, 1.35, 8);
     const minionBodyMat = new THREE.MeshStandardMaterial({
-      roughness: 0.42,
-      metalness: 0.45,
+      roughness: 0.82,
+      metalness: 0.1,
     });
     this.minionBodyMesh = new THREE.InstancedMesh(minionBodyGeo, minionBodyMat, MAX_MINIONS);
     this.minionBodyMesh.castShadow = true;
@@ -75,17 +73,23 @@ export class InstancedUnitRenderer {
 
     const shieldGeo = new THREE.BoxGeometry(0.85, 0.95, 0.18);
     const shieldMat = new THREE.MeshStandardMaterial({
-      roughness: 0.3,
-      metalness: 0.72,
+      roughness: 0.48,
+      metalness: 0.58,
     });
     this.minionShieldMesh = new THREE.InstancedMesh(shieldGeo, shieldMat, MAX_MINIONS);
     this.minionShieldMesh.count = 0;
     this.minionShieldMesh.frustumCulled = false;
     scene.add(this.minionShieldMesh);
 
-    // 3. Projectiles (glowing spheres/bolts for bloom pop)
-    const projGeo = new THREE.OctahedronGeometry(0.48, 1);
-    const projMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    // 3. Projectiles (crisp bolts, iron mortar shells, frost shards, fire orbs)
+    const projGeo = new THREE.OctahedronGeometry(0.46, 1);
+    const projMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x3a2a14,
+      emissiveIntensity: 0.4,
+      roughness: 0.42,
+      metalness: 0.35,
+    });
     this.projectileMesh = new THREE.InstancedMesh(projGeo, projMat, MAX_PROJECTILES);
     this.projectileMesh.count = 0;
     this.projectileMesh.frustumCulled = false;

@@ -37,7 +37,7 @@ export class VFXPool {
   private readonly pillars: PillarBurst[] = [];
 
   constructor(scene: THREE.Scene) {
-    const ringGeo = new THREE.RingGeometry(0.58, 1.0, 28);
+    const ringGeo = new THREE.RingGeometry(0.62, 1.0, 28);
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 64; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -45,7 +45,6 @@ export class VFXPool {
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(ringGeo, mat);
@@ -61,7 +60,6 @@ export class VFXPool {
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
       });
       const mesh = new THREE.Mesh(sphereGeo, mat);
       mesh.visible = false;
@@ -69,14 +67,13 @@ export class VFXPool {
       this.spheres.push({ mesh, mat, active: false, age: 0, duration: 0.4, maxScale: 2.5 });
     }
 
-    const pillarGeo = new THREE.CylinderGeometry(1, 1, 18, 16, 1, true);
+    const pillarGeo = new THREE.CylinderGeometry(1, 1, 16, 16, 1, true);
     for (let i = 0; i < 16; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
       });
       const mesh = new THREE.Mesh(pillarGeo, mat);

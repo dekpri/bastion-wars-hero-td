@@ -800,16 +800,16 @@ export class HudController {
           ? aliveRivals
               .map(
                 (r) =>
-                  `<button class="tiny-btn" style="${r.laneIndex === effectiveSendLane ? 'border-color:#d946ef;color:#f0abfc' : ''}" data-buy-kind="send-target" data-buy-id="${r.laneIndex}">L${r.laneIndex + 1} ${r.name.split(' ')[0]}</button>`
+                  `<button class="tiny-btn" style="${r.laneIndex === effectiveSendLane ? 'border-color:#d6b269;background:#5e3922;color:#f5ebd6' : ''}" data-buy-kind="send-target" data-buy-id="${r.laneIndex}">L${r.laneIndex + 1} ${r.name.split(' ')[0]}</button>`
               )
               .join('')
-          : `<span style="font-size:11px;color:#cbd5e1">Sending clockwise to <strong style="color:#f0abfc">Lane ${effectiveSendLane + 1} (${sim.store.getByLane(effectiveSendLane)?.name ?? ''})</strong></span>`;
+          : `<span style="font-size:11px;color:#d8c8ad">Sending clockwise to <strong style="color:#f0d38c">Lane ${effectiveSendLane + 1} (${sim.store.getByLane(effectiveSendLane)?.name ?? ''})</strong></span>`;
 
       const controlsHtml = `
         <div class="send-controls-row">
           <div class="mode-toggle-group">
-            <button class="tiny-btn" style="${this.sendTargetMode === 'next_ring' ? 'border-color:#34d399;color:#34d399' : ''}" data-buy-kind="send-mode" data-buy-id="next_ring">Next-in-Ring (Free)</button>
-            <button class="tiny-btn" style="${this.sendTargetMode === 'picker' ? 'border-color:#d946ef;color:#f0abfc' : ''}" data-buy-kind="send-mode" data-buy-id="picker">Target Picker (+20%)</button>
+            <button class="tiny-btn" style="${this.sendTargetMode === 'next_ring' ? 'border-color:#8fd17e;color:#c9f2bd;background:#263a21' : ''}" data-buy-kind="send-mode" data-buy-id="next_ring">Next-in-Ring (Free)</button>
+            <button class="tiny-btn" style="${this.sendTargetMode === 'picker' ? 'border-color:#d6b269;color:#f5ebd6;background:#5e3922' : ''}" data-buy-kind="send-mode" data-buy-id="picker">Target Picker (+20%)</button>
           </div>
           <div class="mode-toggle-group">${pickerPills}</div>
         </div>
@@ -863,11 +863,11 @@ export class HudController {
                     <div style="font-size:11px;color:${h.cssColor};font-weight:700">${h.archetype}</div>
                   </div>
                 </div>
-                <div style="font-size:11px;color:#94a3b8;line-height:1.35">${h.description}</div>
+                <div style="font-size:11px;color:#c2b298;line-height:1.35">${h.description}</div>
                 <div class="hero-pick-skills">
-                  <div><strong style="color:#ffd166">Q:</strong> ${h.skills.Q.name}</div>
-                  <div><strong style="color:#ffd166">E:</strong> ${h.skills.E.name}</div>
-                  <div><strong style="color:#ffd166">R:</strong> ${h.skills.R.name}</div>
+                  <div><strong style="color:#f0d38c">Q:</strong> ${h.skills.Q.name}</div>
+                  <div><strong style="color:#f0d38c">E:</strong> ${h.skills.E.name}</div>
+                  <div><strong style="color:#f0d38c">R:</strong> ${h.skills.R.name}</div>
                 </div>
               </button>
             `
@@ -876,7 +876,7 @@ export class HudController {
 
           <div class="lobby-footer">
             <div class="diff-group">
-              <span style="font-size:12px;font-weight:700;color:#94a3b8">BOT AI:</span>
+              <span style="font-size:12px;font-weight:700;color:#c2b298">BOT AI:</span>
               ${(['easy', 'normal', 'hard'] as Difficulty[])
                 .map(
                   (d) =>
@@ -886,7 +886,7 @@ export class HudController {
             </div>
             <button class="start-cta" data-start-now="1">Start Now</button>
           </div>
-          <div style="font-size:11px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div style="font-size:11px;color:#a8987e;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
             <span>Controls: WASD Move · Pick Tower & Click Anywhere Off-Road to Build · LMB Attack · Q / E / R Skills</span>
             <span>Keys 1–8 Peek Lanes · SPACE Recenter · Scroll Zoom · RMB/Esc Cancel Build</span>
           </div>
